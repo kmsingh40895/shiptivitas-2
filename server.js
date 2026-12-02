@@ -126,6 +126,44 @@ app.put('/api/v1/clients/:id', (req, res) => {
   const client = clients.find(client => client.id === id);
 
   /* ---------- Update code below ----------*/
+  if (status) {
+      if (!['backlog', 'in-progress', 'complete'].includes(status)) {
+        return res.status(400).send({
+          message: 'Invalid status provided.',
+          long_message: 'Status can only be one of the following: [backlog | in-progress | complete].',
+        });
+      }
+      client.status = status;
+    }
+
+    if (priority !== undefined) {
+      const priorityValidation = validatePriority(priority);
+      if (!priorityValidation.valid) {
+        return res.status(400).send(priorityValidation.messageObj);
+      }
+      client.priority = Number(priority);
+    }
+
+    const sameLaneClients = clients
+      .filter((c) => c.id !== client.id && c.status === client.status)
+      .sort((a, b) => a.priority - b.priority);
+
+    if (priority !== undefined) {
+      sameLaneClients.splice(Math.max(0, Number(priority) - 1), 0, client);
+    }
+
+    sameLaneClients.forEach((c, idx) => {
+      c.priority = idx + 1;
+      db.prepare('update clients set status = ?, priority = ? where id = ?').run(c.status, c.priority, c.id);
+    });
+
+    db.prepare('update clients set status = ?, priority = ? where id = ?').run(
+      client.status,
+      client.priority,
+      client.id
+    );
+
+    clients = db.prepare('select * from clients').all();
 
 
 
